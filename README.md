@@ -19,5 +19,3 @@ The first monitor checks Watchline itself. Choose **Add monitor**, enter a name,
 ## Development
 
 Run `python -m unittest -v`. Tests use temporary databases and local HTTP servers. No third-party packages, cloud account or API key are required.
-
-This is an independent implementation. It does not include Uptime Kuma source code.
