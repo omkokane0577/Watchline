@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Watchline · Service health</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5f1;color:#172f31;font:15px/1.5 "Segoe UI",sans-serif}header{background:#102f32;color:white}main,nav{max-width:1140px;margin:auto;padding:0 28px}nav,.row,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}nav{height:74px}nav b{font-size:22px;letter-spacing:-1px;display:flex;gap:10px;align-items:center}svg{width:35px}main{padding-bottom:60px}h1{font-size:clamp(30px,5vw,44px);letter-spacing:-1.8px;line-height:1.15;margin:0 0 8px}p,h2,h3{margin:0}h2{font-size:21px;letter-spacing:-.5px}h3{font-size:16px}small,.muted{color:#597073;font-size:13px}nav small{color:#c4dfda}button,select,a,input{font:inherit;color:inherit;border:1px solid #cad5d0;border-radius:9px;background:white;padding:9px 14px;text-decoration:none;font-size:14px}button,a,select{cursor:pointer}button:hover,a:hover{border-color:#208678}.primary{background:#11695c;color:white;border-color:#11695c;font-weight:600}.primary:hover{background:#0e514a}.intro{margin:42px 0 28px}.cards,.grid{display:grid;gap:14px}.cards{grid-template-columns:repeat(4,1fr);margin-bottom:35px}.cards div,article,.panel{background:white;border:1px solid #dde3de;border-radius:15px;padding:20px}.cards strong{font-size:33px;display:block;letter-spacing:-1px}.cards div:first-child{background:#173f40;color:#b4f5cb}.cards div:first-child small{color:#d7eee7}.grid{grid-template-columns:2.1fr 1fr;margin-top:16px;align-items:start}article{margin-bottom:12px}article p{overflow-wrap:anywhere}.pill{font-size:12px;font-weight:bold;background:#def6e9;color:#10654f;border-radius:30px;padding:5px 12px}.bad{background:#ffe5de;color:#a52e20}.idle{background:#edf0ef;color:#546467}.strip{display:flex;gap:3px;height:33px;margin:20px 0 5px}.strip i{background:#edf1ee;flex:1;border-radius:3px}.strip .up{background:#2daf88}.strip .down{background:#ec735a}.metrics{margin:18px 0;border-top:1px solid #e6ebe6;padding-top:14px}.metrics b{display:block;font-size:18px}.panel p{margin:15px 0}.panel section{border-top:1px solid #e5e9e5;margin-top:14px;padding-top:14px;overflow-wrap:anywhere}.danger{color:#aa3325}dialog{border:0;border-radius:18px;color:inherit;padding:28px;width:min(410px,94vw)}dialog::backdrop{background:#102f3280}label{display:block;margin:16px 0}input{display:block;width:100%;margin-top:5px}#msg{color:#a52e20}#live{color:#9de6c9}summary{cursor:pointer;font-size:13px}details .actions{margin-top:10px;justify-content:start}footer{margin:20px 0} @media(max-width:740px){.cards{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr}main,nav{padding-left:15px;padding-right:15px}.cards div{padding:14px}.intro{margin:25px 0}.strip{gap:2px}}
+</style>
+<header><nav><b><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#a6efc6"/><path d="M4 21H12L17 10L23 30L28 19H36" stroke="#103f39" stroke-width="3" fill="none"/></svg>Watchline</b><small id="live" aria-live="polite">Connecting…</small></nav></header>
+<main>
+<div class="row intro"><div><h1>Service health</h1><p class="muted">HTTP checks every minute · Stored on this computer</p></div><div class="actions"><a href="/export">Export CSV</a><button class="primary" id="add">＋ Add monitor</button></div></div>
+<div class="cards" id="cards"></div>
+<div class="row"><h2>Monitors</h2><div class="actions"><select id="hours" aria-label="History window"><option value="24">Last 24 hours</option><option value="720">Last 30 days</option></select><button id="refresh">Check now</button></div></div>
+<p id="msg" role="alert"></p>
+<div class="grid"><div id="list"></div><aside class="panel"><h2>Recent incidents</h2><div id="events"></div></aside></div>
+<footer class="muted">Each bar represents one check. Gray slots have no data. The downtime budget compares the fraction of failed checks with the allowance for your target. Paused time is not sampled.</footer>
+</main>
+<dialog id="modal"><form id="form"><h2>Add a monitor</h2><label>Service name<input required name="name" maxlength="60" placeholder="My website"></label><label>HTTP or HTTPS address<input required type="url" name="url" placeholder="https://example.com"></label><label>Uptime target (%)<input required type="number" min="90" max="99.99" step=".01" name="target" value="99.9"></label><p id="error" class="danger"></p><div class="row"><button type="button" id="cancel">Cancel</button><button class="primary">Start monitoring</button></div></form></dialog>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const when=t=>new Date(t*1000).toLocaleString();
+const metric=(label,value)=>'<div><small>'+label+'</small><b>'+value+'</b></div>';
+const status=m=>!m.active?'Paused':!m.last?'Waiting':Date.now()/1000-m.last.ts>150?'Stale':m.last.ok?'Up':'Down';
+function render(data){
+const active=data.filter(m=>m.active);
+$('cards').innerHTML=[['Online',active.filter(m=>status(m)==='Up').length+' / '+active.length],['Down',active.filter(m=>status(m)==='Down').length],['Budget ≥ 80%',active.filter(m=>m.used>=80).length],['Paused',data.length-active.length]].map(x=>'<div><small>'+x[0]+'</small><strong>'+x[1]+'</strong></div>').join('');
+$('list').innerHTML=data.map(m=>{
+const s=status(m), bars=Array(48-m.history.length).fill(null).concat(m.history).map(v=>'<i class="'+(v===null?'':v?'up':'down')+'"></i>').join('');
+return '<article><div class="row"><h3>'+esc(m.name)+'</h3><span class="pill '+(s==='Up'?'':s==='Down'?'bad':'idle')+'">'+s+'</span></div><p class="muted">'+esc(m.url)+'</p><div class="strip">'+bars+'</div><div class="row"><small>'+m.count+' checks in window</small><small>'+(m.last?esc(m.last.detail)+' · '+when(m.last.ts):'Awaiting first check')+'</small></div><div class="row metrics">'+metric('Uptime',m.count?m.uptime.toFixed(3)+'%':'—')+metric('Target',m.target+'%')+metric('Budget used',m.count?m.used.toFixed(1)+'%':'—')+metric('P95 latency',m.p95===null?'—':m.p95+' ms')+'</div><details '+(opened.has(m.id)?'open':'')+' data-key="'+m.id+'"><summary>Manage monitor</summary><div class="actions"><button data-id="'+m.id+'" data-op="pause">'+(m.active?'Pause':'Resume')+'</button><button class="danger" data-id="'+m.id+'" data-op="remove">Remove</button></div></details></article>';
+}).join('')||'<div class="panel">Add a monitor to begin.</div>';
+const incidents=data.flatMap(m=>m.incidents.map(i=>({...i,name:m.name,active:m.active}))).sort((a,b)=>b.start-a.start).slice(0,10);
+$('events').innerHTML=incidents.map(i=>'<section><b>'+esc(i.name)+'</b><p>'+esc(i.reason)+'</p><small>'+when(i.start)+'<br>'+(i.end?'Recovered '+when(i.end):i.active?'No recovery observed':'Paused')+'</small></section>').join('')||'<p class="muted">No failures recorded in this window.</p>';
+}
+let opened=new Set(),last='',sequence=0;
+async function load(){
+const n=++sequence;
+try{const r=await fetch('/api/'+$('hours').value);if(!r.ok)throw Error();const data=await r.json();if(n!==sequence)return;
+const key=JSON.stringify([data,data.map(status),$('hours').value]);if(key!==last){opened=new Set([...document.querySelectorAll('details[open]')].map(d=>+d.dataset.key));render(data);last=key}
+$('live').textContent='● Connected · '+new Date().toLocaleTimeString()}
+catch{$('live').textContent='Disconnected · retrying'}}
+async function action(op,data={}){
+const r=await fetch('/'+op,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});if(!r.ok)throw Error((await r.json()).error||'Request failed');$('msg').textContent='';await load()}
+$('add').onclick=()=>{$('error').textContent='';$('modal').showModal()};
+$('cancel').onclick=()=>$('modal').close();
+$('form').onsubmit=async e=>{e.preventDefault();try{await action('add',Object.fromEntries(new FormData(e.target)));$('modal').close();e.target.reset()}catch(err){$('error').textContent=err.message}};
+$('list').onclick=e=>{const {op,id}=e.target.dataset;if(op&&(op!=='remove'||confirm('Remove this monitor and its saved history?')))action(op,{id}).catch(err=>$('msg').textContent=err.message)};
+$('refresh').onclick=async()=>{$('refresh').disabled=true;try{await action('check')}catch(e){$('msg').textContent=e.message}finally{setTimeout(()=>{$('refresh').disabled=false;load()},1200)}};
+$('hours').onchange=load;load();setInterval(load,5000);
+</script></html>
